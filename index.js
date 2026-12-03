@@ -450,3 +450,54 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 herstelTokenCache();
 startStatusTimer();
 createBot();
+// ==========================================
+// 8. GG wave
+// ==========================================
+// --- AUTO-GG MODULE ---
+const ggTriggers = [
+  '1st Killer',
+  'Winner:',
+  'Game Over',
+  'Victory!',
+  'De winnaar is',
+  '1e Plaats',
+  'GG' // Optioneel: reageert ook als de chat volloopt met GG's
+];
+
+let ggCooldown = false;
+let ggCount = 0;
+
+bot.on('messagestr', (message) => {
+  if (ggCooldown) return;
+
+  const lowerMsg = message.toLowerCase();
+
+  // Optie 1: Trigger op basis van een specifiek eindbericht van de server
+  const isEndMessage = ggTriggers.some(trigger => 
+    trigger !== 'GG' && lowerMsg.includes(trigger.toLowerCase())
+  );
+
+  // Optie 2: Detecteer een echte "GG wave" (als 3 mensen binnen 3 seconden 'gg' typen)
+  if (lowerMsg.endsWith(' gg') || lowerMsg === 'gg') {
+    ggCount++;
+    setTimeout(() => { ggCount = Math.max(0, ggCount - 1); }, 3000);
+  }
+
+  if (isEndMessage || ggCount >= 3) {
+    ggCooldown = true;
+    ggCount = 0;
+
+    // Willekeurige vertraging (0.5 - 1.5 sec)
+    const delay = Math.floor(Math.random() * 1000) + 500;
+
+    setTimeout(() => {
+      bot.chat('gg');
+    }, delay);
+
+    // 10 seconden cooldown zodat hij niet spamt
+    setTimeout(() => {
+      ggCooldown = false;
+    }, 10000);
+  }
+});
+// ----------------------

@@ -447,57 +447,42 @@ function shutdown(signaal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-herstelTokenCache();
-startStatusTimer();
-createBot();
 // ==========================================
 // 8. GG wave
 // ==========================================
-// --- AUTO-GG MODULE ---
-const ggTriggers = [
-  '1st Killer',
-  'Winner:',
-  'Game Over',
-  'Victory!',
-  'De winnaar is',
-  '1e Plaats',
-  'GG' // Optioneel: reageert ook als de chat volloopt met GG's
-];
+module.exports = function attachAutoGG(bot) {
+  let ggCooldown = false;
 
-let ggCooldown = false;
-let ggCount = 0;
+  bot.on('message', (jsonMsg) => {
+    const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
+    if (!rawText || ggCooldown) return;
 
-bot.on('messagestr', (message) => {
-  if (ggCooldown) return;
+    const lowerMsg = rawText.toLowerCase();
 
-  const lowerMsg = message.toLowerCase();
+    // Reageert op het exacte serverbericht van de GG Wave (ook als niemand online is)
+    if (lowerMsg.includes('gg wave') && (lowerMsg.includes('typ gg') || lowerMsg.includes('shards'))) {
+      ggCooldown = true;
 
-  // Optie 1: Trigger op basis van een specifiek eindbericht van de server
-  const isEndMessage = ggTriggers.some(trigger => 
-    trigger !== 'GG' && lowerMsg.includes(trigger.toLowerCase())
-  );
+      // Willekeurige vertraging tussen 0.6s en 2.2s zodat niet al je bots op exact dezelfde milliseconde 'GG' sturen
+      const delay = Math.floor(Math.random() * 1600) + 600;
 
-  // Optie 2: Detecteer een echte "GG wave" (als 3 mensen binnen 3 seconden 'gg' typen)
-  if (lowerMsg.endsWith(' gg') || lowerMsg === 'gg') {
-    ggCount++;
-    setTimeout(() => { ggCount = Math.max(0, ggCount - 1); }, 3000);
-  }
+      setTimeout(() => {
+        try {
+          bot.chat('GG');
+          console.log(`[AUTO-GG] "GG" verstuurd door ${bot.username || 'bot'}`);
+        } catch (err) {
+          console.log('[AUTO-GG] Fout bij sturen van GG:', err.message);
+        }
+      }, delay);
 
-  if (isEndMessage || ggCount >= 3) {
-    ggCooldown = true;
-    ggCount = 0;
+      // 15 seconden cooldown per wave
+      setTimeout(() => {
+        ggCooldown = false;
+      }, 15000);
+    }
+  });
+};
 
-    // Willekeurige vertraging (0.5 - 1.5 sec)
-    const delay = Math.floor(Math.random() * 1000) + 500;
-
-    setTimeout(() => {
-      bot.chat('gg');
-    }, delay);
-
-    // 10 seconden cooldown zodat hij niet spamt
-    setTimeout(() => {
-      ggCooldown = false;
-    }, 10000);
-  }
-});
-// ----------------------
+herstelTokenCache();
+startStatusTimer();
+createBot();

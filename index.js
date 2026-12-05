@@ -448,36 +448,40 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. AUTO-GG MODULE
+// 6. AUTO-GG MODULE (VERBETERD)
 // ==========================================
 let ggCooldown = false;
 let ggListenersBot = null;
 
 function startAutoGG() {
-  if (!bot || ggListenersBot === bot) return; // niet dubbel koppelen
+  if (!bot || ggListenersBot === bot) return; 
   ggListenersBot = bot;
 
   console.log('[AUTO-GG] Wacht op GG-wave om automatisch "GG" te sturen.');
 
-  // Centrale bericht-listener voor de GG-wave
-  bot.on('message', (jsonMsg) => {
-    const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
-    if (!rawText) return;
+  // Luister naar normale chatberichten (zodat ook test-berichten van spelers worden opgepakt)
+  bot.on('messagestr', (message) => {
+    if (!message || ggCooldown) return;
 
-    const lowerMsg = rawText.toLowerCase();
+    const lowerMsg = message.toLowerCase();
 
-    // Check GG-wave
-    if (lowerMsg.includes('gg wave') && (lowerMsg.includes('typ gg') || lowerMsg.includes('shards'))) {
-      if (ggCooldown) return;
+    // Trigger zodra 'typ gg' of 'shards' in het bericht staat (ongeacht wie het typt)
+    if (lowerMsg.includes('typ gg') || lowerMsg.includes('shards')) {
       ggCooldown = true;
 
-      const delay = Math.floor(Math.random() * 1200) + 600;
+      // Willekeurige vertraging tussen 0.6 en 1.5 seconden
+      const delay = Math.floor(Math.random() * 900) + 600;
 
       setTimeout(() => {
-        bot.chat('GG');
-        console.log('>>> GG Wave gedetecteerd! "GG" verstuurd.');
+        try {
+          bot.chat('GG');
+          console.log(`[AUTO-GG] "GG" succesvol verstuurd door ${bot.username || 'bot'}!`);
+        } catch (err) {
+          console.log('[AUTO-GG] Fout bij sturen van GG:', err.message);
+        }
       }, delay);
 
+      // 15 seconden cooldown zodat hij per wave maar één keer reageert
       setTimeout(() => {
         ggCooldown = false;
       }, 15000);

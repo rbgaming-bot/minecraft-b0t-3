@@ -406,7 +406,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. AUTO-GG MODULE (SNELLE NATUURLIJKE DELAY: 0-2 SEC)
+// 6. AUTO-GG MODULE (STRENGER GEFILTERD)
 // ==========================================
 let ggCooldown = false;
 let ggListenersBot = null;
@@ -415,7 +415,7 @@ function startAutoGG() {
   if (!bot || ggListenersBot === bot) return; 
   ggListenersBot = bot;
 
-  console.log('[AUTO-GG] Wacht op GG-wave om snel en menselijk "GG" te sturen.');
+  console.log('[AUTO-GG] Wacht op echte GG-wave om "GG" te sturen.');
 
   bot.on('message', (jsonMsg) => {
     const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
@@ -423,10 +423,12 @@ function startAutoGG() {
 
     const lowerMsg = rawText.toLowerCase();
 
-    if (lowerMsg.includes('typ gg') || lowerMsg.includes('shards')) {
+    // Hij triggert nu ALLEEN als 'gg wave' EN 'typ gg' in het bericht staan.
+    // Hierdoor negeert hij losse reclameberichten over shards volledig!
+    if (lowerMsg.includes('gg wave') && lowerMsg.includes('typ gg')) {
       ggCooldown = true;
 
-      // Willekeurige vertraging tussen 0ms (0 sec) en 2000ms (2 sec)
+      // Willekeurige vertraging tussen 0 en 2 seconden
       const delay = Math.floor(Math.random() * 2000);
 
       setTimeout(() => {

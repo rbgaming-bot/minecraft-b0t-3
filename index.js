@@ -448,75 +448,25 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. POTION-DRINKEN & AUTO-GG (GECOMBINEERD)
+// 6. AUTO-GG MODULE
 // ==========================================
-let isDrinking = false;          
-let lastVictoryAt = 0;           
-const VICTORY_LOCKOUT_MS = 30 * 1000;
 let ggCooldown = false;
+let ggListenersBot = null;
 
-async function drinkOminousBottle() {
-  if (!bot || !bot.inventory || isDrinking) return;
-  isDrinking = true;
+function startAutoGG() {
+  if (!bot || ggListenersBot === bot) return; // niet dubbel koppelen
+  ggListenersBot = bot;
 
-  try {
-    const bottle = bot.inventory.items().find(item => item.name.includes('ominous_bottle'));
+  console.log('[AUTO-GG] Wacht op GG-wave om automatisch "GG" te sturen.');
 
-    if (!bottle) {
-      console.log('Geen Ominous Bottles meer gevonden in de inventory.');
-      return;
-    }
-
-    await bot.equip(bottle, 'hand');
-    console.log('Ominous Bottle vastgepakt, bezig met drinken...');
-
-    bot.activateItem();
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    bot.deactivateItem();
-
-    console.log('Ominous Bottle succesvol gedronken!');
-  } catch (err) {
-    console.log('Fout bij het drinken van de Ominous Bottle:', err.message);
-    try { bot.deactivateItem(); } catch (e) {}
-  } finally {
-    isDrinking = false;
-  }
-}
-
-function checkRaidVictory(text) {
-  if (!text) return;
-  if (!text.toLowerCase().includes('raid - victory')) return;
-
-  const nu = Date.now();
-  if (nu - lastVictoryAt < VICTORY_LOCKOUT_MS) return;
-  lastVictoryAt = nu;
-
-  console.log('[POTION] Raid - Victory gedetecteerd!');
-  drinkOminousBottle().catch(err => console.log('Fout bij victory-drinken:', err.message));
-}
-
-let victoryListenersBot = null;
-
-function startPotionTimer() {
-  if (!bot || victoryListenersBot === bot) return; 
-  victoryListenersBot = bot;
-
-  console.log('[POTION] Wacht op "Raid - Victory" om een Ominous Bottle te drinken.');
-
-  // Bossbar voor raids
-  bot.on('bossBarCreated', (bar) => checkRaidVictory(bar.title.toString()));
-  bot.on('bossBarUpdated', (bar) => checkRaidVictory(bar.title.toString()));
-
-  // Centrale bericht-listener voor zowel Raid Victory als Auto-GG
+  // Centrale bericht-listener voor de GG-wave
   bot.on('message', (jsonMsg) => {
     const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
     if (!rawText) return;
 
-    // 1. Check Raid Victory in chat
-    checkRaidVictory(rawText);
-
-    // 2. Check GG-wave
     const lowerMsg = rawText.toLowerCase();
+
+    // Check GG-wave
     if (lowerMsg.includes('gg wave') && (lowerMsg.includes('typ gg') || lowerMsg.includes('shards'))) {
       if (ggCooldown) return;
       ggCooldown = true;

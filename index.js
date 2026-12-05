@@ -8,14 +8,6 @@ const http = require('http');
 // ==========================================
 // 0. CONFIGURATIE
 // ==========================================
-// De server lanceert de speler nu rechtstreeks in de game. De oude
-// lobby -> kompas -> 'Kies je server'-menu flow bestaat niet meer en
-// wordt daarom niet meer uitgevoerd. De bot logt zich in, spawnt
-// direct in de game en teleport daarna naar de AFK-plek.
-//
-// De status-rapportage is ook hersteld: 'Op SMP' wordt nu bepaald
-// door de werkelijke verbinding i.p.v. door het (niet meer
-// gebruikte) lobby-menu, dus de logs kloppen weer met de realiteit.
 const MC_HOST = process.env.MC_HOST;
 const MC_PORT = parseInt(process.env.MC_PORT) || 25565;
 const MC_USERNAME = process.env.MC_USERNAME;
@@ -23,8 +15,6 @@ const PROFILES_FOLDER = process.env.MC_PROFILES_FOLDER || './';
 const HOME_COMMAND = (process.env.MC_HOME_COMMAND === undefined ? '/home afk2' : process.env.MC_HOME_COMMAND).trim();
 const HOME_COMMAND_ENABLED = !/^(0|false|no|off)$/i.test(process.env.MC_HOME_COMMAND_ENABLED || 'true');
 const MC_VERSION = process.env.MC_VERSION || '1.21.11';
-// Identity waarmee prismarine-auth zijn token-cache benoemt. Standaard de
-// MC_USERNAME, maar een oudere cache-set kan via deze knop hergebruikt worden.
 const MC_AUTH_IDENTITY = process.env.MC_AUTH_IDENTITY || MC_USERNAME;
 const SMP_COMMAND = (process.env.MC_SMP_COMMAND === undefined ? '/smp' : process.env.MC_SMP_COMMAND).trim();
 const DUPLICATE_LOGIN_ACTION = (process.env.MC_DUPLICATE_LOGIN_ACTION || 'stop').toLowerCase();
@@ -81,8 +71,8 @@ console.log("[SYSTEM] Railway script is gestart. Bezig met opstarten van de bot.
 // 3. STATE
 // ==========================================
 let bot = null;
-let isOpSmp = false;             // staat de bot in de game (SMP)?
-let spawnCount = 0;              // 1e spawn = lobby (legacy), 2e+ spawn = game
+let isOpSmp = false;
+let spawnCount = 0;
 let statusInterval = null;
 let reconnectTimer = null;
 let watchdogTimer = null;
@@ -102,8 +92,6 @@ function positie() {
   return `X: ${Math.round(p.x)}, Y: ${Math.round(p.y)}, Z: ${Math.round(p.z)}`;
 }
 
-// Echte verbindingsstatus: na een 'end' blijft bot.player immers staan,
-// waardoor de status-timer anders blijft loggen alsof de bot online is.
 function isVerbonden() {
   try {
     if (!bot || !bot.player || !bot._client || !bot._client.socket) return false;
@@ -114,7 +102,6 @@ function isVerbonden() {
   }
 }
 
-// Teleporteert naar de AFK-plek (3 seconden stilstaan).
 function stuurHomeCommand() {
   if (homeCommandVerzonden) return;
   homeCommandVerzonden = true;
@@ -144,8 +131,6 @@ function stuurHomeCommand() {
   }, 2000);
 }
 
-// Watchdog: blijft de bot op dezelfde plek staan, dan is de teleport naar de
-// AFK-plek mislukt. Dan proberen we het commando nog een keer.
 function startWatchdog() {
   if (watchdogTimer) clearTimeout(watchdogTimer);
   watchdogTimer = setTimeout(() => {
@@ -170,12 +155,6 @@ function startWatchdog() {
 // ==========================================
 // 4. BOT INITIALISATIE
 // ==========================================
-// prismarine-auth noemt zijn cache-bestanden naar een hash van de identity
-// (`${sha1(username).substr(0,6)}_<flow>-cache.json`). Als de identity in de
-// environment verandert, blijft de bestaande token-cache op het volume dus
-// onbereikbaar en vraagt de bot elke start opnieuw om een device-code. Deze
-// functie hernoemt een bestaande cache naar de hash die de huidige identity
-// verwacht, zodat de bot zonder handmatige sign-in inlogt.
 function herstelTokenCache() {
   try {
     console.log('[CACHE] Zoeken naar token-cache in ' + PROFILES_FOLDER + ' (identity ' + MC_AUTH_IDENTITY + ')');
@@ -196,10 +175,6 @@ function herstelTokenCache() {
       console.log('[CACHE] Token-cache aanwezig voor identity ' + MC_USERNAME + ' (' + eigen.length + ' bestanden)');
       return;
     }
-    // LET OP: geen cache-bestanden tussen verschillende hashes kopiëren; dat mengt
-    // token-sets van twee accounts en breekt de sign-in.
-    // NOOIT losse cache-bestanden uit verschillende hashes mengen: een set hoort
-    // bij een Microsoft-account. Liever een nieuwe sign-in dan een gebroken set.
     const perHash = {};
     for (const f of bestanden) {
       const hash = f.split('_')[0];
@@ -226,13 +201,10 @@ function createBot() {
     username: MC_AUTH_IDENTITY,
     auth: 'microsoft',
     version: MC_VERSION,
-    // Device-code flow: toon link + code duidelijk in de logs zodat er ingelogd kan worden.
     onMsaCode: (code) => {
       const link = code.verification_uri || code.verificationUri || 'https://www.microsoft.com/link';
       console.log('[SIGN IN VEREIST] Open ' + link + ' en gebruik code ' + (code.user_code || code.userCode || '?'));
     },
-    // De token-cache moet op het Railway-volume staan (/app/.mcauth),
-    // anders is er na elke redeploy opnieuw een Microsoft-sign-in nodig.
     profilesFolder: PROFILES_FOLDER
   });
 
@@ -249,13 +221,11 @@ function createBot() {
     afkPlekBevestigd = false;
     watchdogPogingen = 0;
     console.log(`[GAME] Bot is ingelogd als ${bot && bot.username ? bot.username : 'onbekend'} (spawn #${spawnCount}) op ${spawnPositie}`);
-     // --- HIER ROEPEN WE DE AUTO-GG AAN ---
+
+    // Start hier automatisch de Auto-GG module
     startAutoGG();
 
     if (spawnCount === 1) {
-    if (spawnCount === 1) {
-      // Eerste spawn. Bij de nieuwe serverflow is dit al de game; bij de
-      // oude lobby-flow opent hier het server-keuze-menu.
       setTimeout(() => {
         if (lobbyMenuGezien) {
           console.log("[LOBBY] Er opende een server-keuze-menu; de pickaxe-actie wordt afgehandeld.");
@@ -267,7 +237,6 @@ function createBot() {
         startWatchdog();
       }, 5000);
 
-      // De server kent mogelijk een /smp-commando om naar de game te gaan.
       setTimeout(() => {
         if (smpCommandoVerzonden || !SMP_COMMAND) return;
         smpCommandoVerzonden = true;
@@ -279,14 +248,12 @@ function createBot() {
         }
       }, 2000);
     } else {
-      // Tweede spawn = de bot is van de lobby naar de SMP verplaatst.
       isOpSmp = true;
       console.log("[SMP] Verplaatst naar de game (SMP).");
       stuurHomeCommand();
       startWatchdog();
     }
 
-    // Auto-eat: eet automatisch vlees zodat de bot niet afgekapt wordt.
     try {
       if (bot.autoEat) {
         bot.autoEat.options.bannedFood = [];
@@ -299,7 +266,6 @@ function createBot() {
     }
   });
 
-  // Fallback voor servers die toch een 'Kies je server'-menu tonen.
   newBot.on('windowOpen', async (window) => {
     if (isOpSmp) return;
     lobbyMenuGezien = true;
@@ -322,7 +288,6 @@ function createBot() {
     }
   });
 
-  // Auto-eat logs
   newBot.on('autoeat_started', (item) => {
     console.log(`[AUTOEAT] Honger gedetecteerd! Bot is begonnen met het eten van vlees/food: ${item.name}`);
   });
@@ -331,7 +296,6 @@ function createBot() {
     console.log("[AUTOEAT] Bot is klaar met eten en heeft zijn honger gestild.");
   });
 
-  // Doodsoorzaak & chatscan
   newBot.on('death', () => {
     console.log(`[DOOD] 💀 De bot is doodgegaan op coördinaten [${positie()}]!`);
   });
@@ -339,7 +303,6 @@ function createBot() {
   newBot.on('chat', (username, message) => {
     try {
       const msgLd = message.toLowerCase();
-      // Bevestiging vanuit de server dat we op de SMP/AFK-plek staan.
       if (!isOpSmp && (msgLd.includes('teleport') || msgLd.includes('afk') || msgLd.includes('home'))) {
         console.log(`[SMP] Bevestiging vanuit de server: "${message}" -> de bot staat op de SMP/AFK-plek.`);
         isOpSmp = true;
@@ -349,12 +312,9 @@ function createBot() {
       if (naam && msgLd.includes(naam) && (msgLd.includes('slain') || msgLd.includes('killed') || msgLd.includes('died') || msgLd.includes('vermoord') || msgLd.includes('dood'))) {
         console.log(`[DOODSBERICHT CHAT] Doodsoorzaak ontdekt in chat: "${message}" (Betrokken speler/entiteit: ${username})`);
       }
-    } catch (e) {
-      // chat-parser mag nooit de bot laten crashen
-    }
+    } catch (e) {}
   });
 
-  // Kicks opvangen (inclusief duplicate login)
   newBot.on('kicked', (reason) => {
     console.log(`[GEKICKT] Bot is gekickt van de server. Reden:`, JSON.stringify(reason));
     const redenTekst = JSON.stringify(reason).toLowerCase();
@@ -365,12 +325,9 @@ function createBot() {
         scheduleReconnect(DUPLICATE_LOGIN_DELAY_MS);
         return;
       }
-      console.log("[GEKICKT] ⚠️ Dubbele login gedetecteerd! Hetzelfde Minecraft-account is elders ingelogd (vaak je eigen lokale client); de bot stopt en Railway herstart hem.");
-      console.log("[GEKICKT] Tip: zet MC_DUPLICATE_LOGIN_ACTION=reconnect om automatisch terug te komen.");
+      console.log("[GEKICKT] ⚠️ Dubbele login gedetecteerd! Hetzelfde Minecraft-account is elders ingelogd; de bot stopt en Railway herstart hem.");
       if (statusInterval) clearInterval(statusInterval);
-      try { bot.quit(); } catch (e) { /* ignore */ }
-      // Exit met code 1 (niet 0): Railway herstart de container dan opnieuw
-      // (restartPolicy ON_FAILURE). Met exit code 0 bleef de bot stil liggen.
+      try { bot.quit(); } catch (e) {}
       process.exit(1);
     }
   });
@@ -379,11 +336,9 @@ function createBot() {
     const melding = err && err.message ? err.message : String(err);
     console.log(`[CRASH/FOUT] ❌ Er is een fatale fout/crash opgetreden:`, melding);
 
-    // Een mislukte Microsoft-sign-in (afgelopen device-code of time-out) mag de bot
-    // niet stil laten staan: dan vraagt de bot opnieuw om een nieuwe code.
     if (/authentication failed|device code has expired|timed out|device_code/i.test(melding)) {
       console.log('[AUTH-HERSTEL] Sign-in mislukt; nieuwe device-code aanvragen over 30s.');
-      try { bot.quit(); } catch (e) { /* ignore */ }
+      try { bot.quit(); } catch (e) {}
       scheduleReconnect(30000);
     }
   });
@@ -443,7 +398,7 @@ function shutdown(signaal) {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   if (watchdogTimer) clearTimeout(watchdogTimer);
   if (statusInterval) clearInterval(statusInterval);
-  try { bot && bot.quit(); } catch (e) { /* ignore */ }
+  try { bot && bot.quit(); } catch (e) {}
   setTimeout(() => process.exit(0), 3000).unref();
 }
 
@@ -451,7 +406,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. AUTO-GG MODULE (VERBETERD)
+// 6. AUTO-GG MODULE
 // ==========================================
 let ggCooldown = false;
 let ggListenersBot = null;
@@ -462,18 +417,15 @@ function startAutoGG() {
 
   console.log('[AUTO-GG] Wacht op GG-wave om automatisch "GG" te sturen.');
 
-  // Vang zowel normale chat als systeemberichten/actionbars op
   bot.on('message', (jsonMsg) => {
     const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
     if (!rawText || ggCooldown) return;
 
     const lowerMsg = rawText.toLowerCase();
 
-    // Trigger zodra 'typ gg' of 'shards' in het bericht staat
     if (lowerMsg.includes('typ gg') || lowerMsg.includes('shards')) {
       ggCooldown = true;
 
-      // Willekeurige vertraging tussen 0.6 en 1.5 seconden
       const delay = Math.floor(Math.random() * 900) + 600;
 
       setTimeout(() => {
@@ -485,14 +437,12 @@ function startAutoGG() {
         }
       }, delay);
 
-      // 15 seconden cooldown zodat hij per wave maar één keer reageert
       setTimeout(() => {
         ggCooldown = false;
       }, 15000);
     }
   });
 }
-
 
 // ==========================================
 // 8. OPSTARTEN

@@ -459,13 +459,14 @@ function startAutoGG() {
 
   console.log('[AUTO-GG] Wacht op GG-wave om automatisch "GG" te sturen.');
 
-  // Luister naar normale chatberichten (zodat ook test-berichten van spelers worden opgepakt)
-  bot.on('messagestr', (message) => {
-    if (!message || ggCooldown) return;
+  // Vang zowel normale chat als systeemberichten/actionbars op
+  bot.on('message', (jsonMsg) => {
+    const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
+    if (!rawText || ggCooldown) return;
 
-    const lowerMsg = message.toLowerCase();
+    const lowerMsg = rawText.toLowerCase();
 
-    // Trigger zodra 'typ gg' of 'shards' in het bericht staat (ongeacht wie het typt)
+    // Trigger zodra 'typ gg' of 'shards' in het bericht staat
     if (lowerMsg.includes('typ gg') || lowerMsg.includes('shards')) {
       ggCooldown = true;
 
@@ -488,6 +489,8 @@ function startAutoGG() {
     }
   });
 }
+
+
 // ==========================================
 // 8. OPSTARTEN
 // ==========================================

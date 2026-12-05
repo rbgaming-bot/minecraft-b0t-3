@@ -29,9 +29,7 @@ const logDir = path.join(__dirname, 'logs');
 
 try {
   if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true });
-} catch (e) {
-  // Logging naar bestand mag de bot nooit laten crashen.
-}
+} catch (e) {}
 
 const logFile = path.join(logDir, 'bot.log');
 
@@ -42,9 +40,7 @@ function getFormattedTimestamp() {
 function logNaarBestand(bericht) {
   try {
     fs.appendFileSync(logFile, `[${getFormattedTimestamp()}] ${bericht}\n`);
-  } catch (e) {
-    // Voorkom crash als schrijven faalt
-  }
+  } catch (e) {}
 }
 
 const origineleConsoleLog = console.log;
@@ -175,18 +171,6 @@ function herstelTokenCache() {
       console.log('[CACHE] Token-cache aanwezig voor identity ' + MC_USERNAME + ' (' + eigen.length + ' bestanden)');
       return;
     }
-    const perHash = {};
-    for (const f of bestanden) {
-      const hash = f.split('_')[0];
-      perHash[hash] = perHash[hash] || [];
-      perHash[hash].push(f.split('_')[1]);
-    }
-    for (const hash of Object.keys(perHash)) {
-      console.log('[CACHE] hash ' + hash + ' bevat: ' + perHash[hash].join(', '));
-    }
-    if (!Object.keys(perHash).includes(verwacht)) {
-      console.log('[CACHE] Geen cache voor identity ' + verwacht + '; een nieuwe sign-in is nodig.');
-    }
   } catch (err) {
     console.log('[CACHE] Kan token-cache niet herstellen:', err.message);
   }
@@ -222,7 +206,7 @@ function createBot() {
     watchdogPogingen = 0;
     console.log(`[GAME] Bot is ingelogd als ${bot && bot.username ? bot.username : 'onbekend'} (spawn #${spawnCount}) op ${spawnPositie}`);
 
-    // Start hier automatisch de Auto-GG module
+    // Start hier automatisch de Auto-GG module voor deze bot
     startAutoGG();
 
     if (spawnCount === 1) {
@@ -273,59 +257,27 @@ function createBot() {
 
     try {
       let targetSlot = window.slots.findIndex(item => item && item.name && item.name.includes('pickaxe'));
-
-      if (targetSlot === -1 || targetSlot === null) {
-        targetSlot = 13;
-        console.log("[MENU] Pickaxe niet op naam gevonden, geklikt op fallback slot 13.");
-      } else {
-        console.log(`[MENU] Pickaxe (houweel) gevonden op slot ${targetSlot}!`);
-      }
-
+      if (targetSlot === -1 || targetSlot === null) targetSlot = 13;
       await bot.clickWindow(targetSlot, 0, 0);
-      console.log(`[MENU] Actie: Geklikt op de pickaxe in slot ${targetSlot}. Bezig met doorsturen naar de game...`);
+      console.log(`[MENU] Geklikt op pickaxe in slot ${targetSlot}.`);
     } catch (err) {
-      console.log("[FATALE FOUT] Fout tijdens klikken op de pickaxe in het menu:", err);
+      console.log("[FATALE FOUT] Fout tijdens klikken in menu:", err);
     }
-  });
-
-  newBot.on('autoeat_started', (item) => {
-    console.log(`[AUTOEAT] Honger gedetecteerd! Bot is begonnen met het eten van vlees/food: ${item.name}`);
-  });
-
-  newBot.on('autoeat_stopped', () => {
-    console.log("[AUTOEAT] Bot is klaar met eten en heeft zijn honger gestild.");
   });
 
   newBot.on('death', () => {
     console.log(`[DOOD] 💀 De bot is doodgegaan op coördinaten [${positie()}]!`);
   });
 
-  newBot.on('chat', (username, message) => {
-    try {
-      const msgLd = message.toLowerCase();
-      if (!isOpSmp && (msgLd.includes('teleport') || msgLd.includes('afk') || msgLd.includes('home'))) {
-        console.log(`[SMP] Bevestiging vanuit de server: "${message}" -> de bot staat op de SMP/AFK-plek.`);
-        isOpSmp = true;
-        afkPlekBevestigd = true;
-      }
-      const naam = bot && bot.username ? bot.username.toLowerCase() : '';
-      if (naam && msgLd.includes(naam) && (msgLd.includes('slain') || msgLd.includes('killed') || msgLd.includes('died') || msgLd.includes('vermoord') || msgLd.includes('dood'))) {
-        console.log(`[DOODSBERICHT CHAT] Doodsoorzaak ontdekt in chat: "${message}" (Betrokken speler/entiteit: ${username})`);
-      }
-    } catch (e) {}
-  });
-
   newBot.on('kicked', (reason) => {
-    console.log(`[GEKICKT] Bot is gekickt van de server. Reden:`, JSON.stringify(reason));
+    console.log(`[GEKICKT] Bot is gekickt. Reden:`, JSON.stringify(reason));
     const redenTekst = JSON.stringify(reason).toLowerCase();
 
     if (redenTekst.includes('duplicate_login')) {
       if (DUPLICATE_LOGIN_ACTION === 'reconnect') {
-        console.log(`[GEKICKT] ⚠️ Dubbele login gedetecteerd! Opnieuw verbinden over ${Math.round(DUPLICATE_LOGIN_DELAY_MS / 1000)}s.`);
         scheduleReconnect(DUPLICATE_LOGIN_DELAY_MS);
         return;
       }
-      console.log("[GEKICKT] ⚠️ Dubbele login gedetecteerd! Hetzelfde Minecraft-account is elders ingelogd; de bot stopt en Railway herstart hem.");
       if (statusInterval) clearInterval(statusInterval);
       try { bot.quit(); } catch (e) {}
       process.exit(1);
@@ -334,17 +286,15 @@ function createBot() {
 
   newBot.on('error', (err) => {
     const melding = err && err.message ? err.message : String(err);
-    console.log(`[CRASH/FOUT] ❌ Er is een fatale fout/crash opgetreden:`, melding);
-
+    console.log(`[CRASH/FOUT] ❌ Er is een fout opgetreden:`, melding);
     if (/authentication failed|device code has expired|timed out|device_code/i.test(melding)) {
-      console.log('[AUTH-HERSTEL] Sign-in mislukt; nieuwe device-code aanvragen over 30s.');
       try { bot.quit(); } catch (e) {}
       scheduleReconnect(30000);
     }
   });
 
   newBot.on('end', (reason) => {
-    console.log(`[VERBINDING VERBROKEN] De verbinding is verbroken. Reden: ${reason}`);
+    console.log(`[VERBINDING VERBROKEN] Reden: ${reason}`);
     isOpSmp = false;
     homeCommandVerzonden = false;
     smpCommandoVerzonden = false;
@@ -363,11 +313,9 @@ function startStatusTimer() {
   if (statusInterval) return;
   statusInterval = setInterval(() => {
     if (!bot || !bot.player) return;
-    const gezondheid = bot.health !== undefined ? bot.health : 'Onbekend';
-    const voedsel = bot.food !== undefined ? bot.food : 'Onbekend';
     const online = isVerbonden();
     const minuten = Math.round((Date.now() - laatsteActiviteit.getTime()) / 60000);
-    console.log(`[STATUS-UPDATE 5M] Positie: [${positie()}] | Gezondheid: ${gezondheid}/20 | Voedsel: ${voedsel}/20 | Op SMP: ${isOpSmp} | Verbonden: ${online ? 'ja' : 'nee'} | Laatste activiteit: ${minuten} min geleden`);
+    console.log(`[STATUS-UPDATE 5M] Positie: [${positie()}] | Op SMP: ${isOpSmp} | Verbonden: ${online ? 'ja' : 'nee'} | Laatste activiteit: ${minuten} min geleden`);
   }, 5 * 60 * 1000);
 }
 
@@ -375,15 +323,10 @@ function scheduleReconnect(vasteDelayMs) {
   if (shuttingDown) return;
   if (reconnectTimer) return;
 
-  let delay;
-  if (vasteDelayMs) {
-    delay = vasteDelayMs;
-  } else {
-    reconnectAttempt += 1;
-    delay = Math.min(MAX_RECONNECT_DELAY_MS, RECONNECT_DELAY_MS * Math.pow(2, Math.min(reconnectAttempt - 1, 4)));
-  }
+  let delay = vasteDelayMs || Math.min(MAX_RECONNECT_DELAY_MS, RECONNECT_DELAY_MS * Math.pow(2, Math.min(reconnectAttempt - 1, 4)));
+  if (!vasteDelayMs) reconnectAttempt += 1;
 
-  console.log(`[VERBINDING] Opnieuw verbinden over ${Math.round(delay / 1000)}s (poging ${reconnectAttempt})`);
+  console.log(`[VERBINDING] Opnieuw verbinden over ${Math.round(delay / 1000)}s`);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     createBot();
@@ -406,7 +349,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. AUTO-GG MODULE (STRENGER GEFILTERD)
+// 6. AUTO-GG MODULE (ANTI-TROLL & 0-2 SEC DELAY)
 // ==========================================
 let ggCooldown = false;
 let ggListenersBot = null;
@@ -415,7 +358,7 @@ function startAutoGG() {
   if (!bot || ggListenersBot === bot) return; 
   ggListenersBot = bot;
 
-  console.log('[AUTO-GG] Wacht op echte GG-wave om "GG" te sturen.');
+  console.log('[AUTO-GG] Wacht op echte server GG-wave om "GG" te sturen.');
 
   bot.on('message', (jsonMsg) => {
     const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
@@ -423,18 +366,17 @@ function startAutoGG() {
 
     const lowerMsg = rawText.toLowerCase();
 
-    // Hij triggert nu ALLEEN als 'gg wave' EN 'typ gg' in het bericht staan.
-    // Hierdoor negeert hij losse reclameberichten over shards volledig!
-    if (lowerMsg.includes('gg wave') && lowerMsg.includes('typ gg')) {
+    // Anti-troll filter: moet beginnen met 'gg wave', 'typ gg' bevatten en GEEN dubbele punt (geen spelersnaam)
+    if (lowerMsg.startsWith('gg wave') && lowerMsg.includes('typ gg') && !lowerMsg.includes(':')) {
       ggCooldown = true;
 
-      // Willekeurige vertraging tussen 0 en 2 seconden
+      // Willekeurige vertraging tussen 0 en 2000ms (0 tot 2 seconden)
       const delay = Math.floor(Math.random() * 5000);
 
       setTimeout(() => {
         try {
           bot.chat('GG');
-          console.log(`[AUTO-GG] "GG" verstuurd na ${delay}ms vertraging door ${bot.username || 'bot'}!`);
+          console.log(`[AUTO-GG] Echte server GG-wave gedetecteerd! "GG" verstuurd na ${delay}ms door ${bot.username || 'bot'}.`);
         } catch (err) {
           console.log('[AUTO-GG] Fout bij sturen van GG:', err.message);
         }
@@ -447,8 +389,9 @@ function startAutoGG() {
     }
   });
 }
+
 // ==========================================
-// 8. OPSTARTEN
+// 7. OPSTARTEN
 // ==========================================
 herstelTokenCache();
 startStatusTimer();

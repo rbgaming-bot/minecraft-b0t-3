@@ -429,7 +429,7 @@ function startAutoGG() {
       ggCooldown = true;
 
       // Willekeurige vertraging tussen 0 en 2 seconden
-      const delay = Math.floor(Math.random() * 2000);
+      const delay = Math.floor(Math.random() * 5000);
 
       setTimeout(() => {
         try {

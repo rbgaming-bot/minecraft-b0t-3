@@ -406,7 +406,7 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 // ==========================================
-// 6. AUTO-GG MODULE
+// 6. AUTO-GG MODULE (SNELLE NATUURLIJKE DELAY: 0-2 SEC)
 // ==========================================
 let ggCooldown = false;
 let ggListenersBot = null;
@@ -415,7 +415,7 @@ function startAutoGG() {
   if (!bot || ggListenersBot === bot) return; 
   ggListenersBot = bot;
 
-  console.log('[AUTO-GG] Wacht op GG-wave om automatisch "GG" te sturen.');
+  console.log('[AUTO-GG] Wacht op GG-wave om snel en menselijk "GG" te sturen.');
 
   bot.on('message', (jsonMsg) => {
     const rawText = jsonMsg.toString().replace(/§[0-9a-fk-or]/gi, '').trim();
@@ -426,24 +426,25 @@ function startAutoGG() {
     if (lowerMsg.includes('typ gg') || lowerMsg.includes('shards')) {
       ggCooldown = true;
 
-      const delay = Math.floor(Math.random() * 900) + 600;
+      // Willekeurige vertraging tussen 0ms (0 sec) en 2000ms (2 sec)
+      const delay = Math.floor(Math.random() * 2000);
 
       setTimeout(() => {
         try {
           bot.chat('GG');
-          console.log(`[AUTO-GG] "GG" succesvol verstuurd door ${bot.username || 'bot'}!`);
+          console.log(`[AUTO-GG] "GG" verstuurd na ${delay}ms vertraging door ${bot.username || 'bot'}!`);
         } catch (err) {
           console.log('[AUTO-GG] Fout bij sturen van GG:', err.message);
         }
       }, delay);
 
+      // 15 seconden cooldown zodat hij per wave maar één keer reageert
       setTimeout(() => {
         ggCooldown = false;
       }, 15000);
     }
   });
 }
-
 // ==========================================
 // 8. OPSTARTEN
 // ==========================================

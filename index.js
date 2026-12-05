@@ -249,7 +249,10 @@ function createBot() {
     afkPlekBevestigd = false;
     watchdogPogingen = 0;
     console.log(`[GAME] Bot is ingelogd als ${bot && bot.username ? bot.username : 'onbekend'} (spawn #${spawnCount}) op ${spawnPositie}`);
+     // --- HIER ROEPEN WE DE AUTO-GG AAN ---
+    startAutoGG();
 
+    if (spawnCount === 1) {
     if (spawnCount === 1) {
       // Eerste spawn. Bij de nieuwe serverflow is dit al de game; bij de
       // oude lobby-flow opent hier het server-keuze-menu.

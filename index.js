@@ -375,8 +375,8 @@ function startAutoGG() {
 
       setTimeout(() => {
         try {
-          bot.chat('GG');
-          console.log(`[AUTO-GG] Echte server GG-wave gedetecteerd! "GG" verstuurd na ${delay}ms door ${bot.username || 'bot'}.`);
+          bot.chat('gg');
+          console.log(`[AUTO-GG] Echte server GG-wave gedetecteerd! "gg" verstuurd na ${delay}ms door ${bot.username || 'bot'}.`);
         } catch (err) {
           console.log('[AUTO-GG] Fout bij sturen van GG:', err.message);
         }

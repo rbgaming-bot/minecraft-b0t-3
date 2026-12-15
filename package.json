@@ -6,7 +6,8 @@
     "start": "node index.js"
   },
   "dependencies": {
-    "mineflayer": "^4.22.0",
-    "mineflayer-auto-eat": "^3.3.0"
+    "mineflayer": "^4.20.0",
+    "mineflayer-auto-eat": "^5.0.2",
+    "socks-proxy-agent": "^8.0.4"
   }
 }

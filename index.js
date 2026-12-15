@@ -2,9 +2,13 @@ const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
 const mineflayer = require('mineflayer');
-const autoEat = require('mineflayer-auto-eat').plugin;
+const autoEatModule = require('mineflayer-auto-eat');
 const http = require('http');
 const { SocksProxyAgent } = require('socks-proxy-agent');
+
+const autoEatPlugin = typeof autoEatModule === 'function'
+  ? autoEatModule
+  : (autoEatModule && typeof autoEatModule.plugin === 'function' ? autoEatModule.plugin : null);
 
 // ==========================================
 // 0. CONFIGURATIE
@@ -180,6 +184,8 @@ function herstelTokenCache() {
 function createBot() {
   if (shuttingDown) return;
 
+  const vpnConfig = getVpnAgent();
+
   const newBot = mineflayer.createBot({
     host: MC_HOST,
     port: MC_PORT,
@@ -190,11 +196,17 @@ function createBot() {
       const link = code.verification_uri || code.verificationUri || 'https://www.microsoft.com/link';
       console.log('[SIGN IN VEREIST] Open ' + link + ' en gebruik code ' + (code.user_code || code.userCode || '?'));
     },
-    profilesFolder: PROFILES_FOLDER
+    profilesFolder: PROFILES_FOLDER,
+    ...(vpnConfig.agent ? { agent: vpnConfig.agent } : {})
   });
 
   bot = newBot;
-  bot.loadPlugin(autoEat);
+
+  if (typeof autoEatPlugin === 'function') {
+    bot.loadPlugin(autoEatPlugin);
+  } else {
+    console.log('[AUTOEAT] WAARSCHUWING: mineflayer-auto-eat plugin kon niet als functie worden geladen; overgeslagen.');
+  }
 
   newBot.on('login', () => {
     console.log("[AUTH] SUCCESS: Ingelogd bij Microsoft/Minecraft!");
@@ -207,7 +219,6 @@ function createBot() {
     watchdogPogingen = 0;
     console.log(`[GAME] Bot is ingelogd als ${bot && bot.username ? bot.username : 'onbekend'} (spawn #${spawnCount}) op ${spawnPositie}`);
 
-    // Start hier automatisch de Auto-GG module voor deze bot
     startAutoGG();
 
     if (spawnCount === 1) {
@@ -356,7 +367,7 @@ let ggCooldown = false;
 let ggListenersBot = null;
 
 function startAutoGG() {
-  if (!bot || ggListenersBot === bot) return; 
+  if (!bot || ggListenersBot === bot) return;
   ggListenersBot = bot;
 
   console.log('[AUTO-GG] Wacht op echte server GG-wave om "GG" te sturen.');
@@ -367,11 +378,9 @@ function startAutoGG() {
 
     const lowerMsg = rawText.toLowerCase();
 
-    // Anti-troll filter: moet beginnen met 'gg wave', 'typ gg' bevatten en GEEN dubbele punt (geen spelersnaam)
     if (lowerMsg.startsWith('gg wave') && lowerMsg.includes('typ gg') && !lowerMsg.includes(':')) {
       ggCooldown = true;
 
-      // Willekeurige vertraging tussen 0 en 2000ms (0 tot 2 seconden)
       const delay = Math.floor(Math.random() * 5000);
 
       setTimeout(() => {
@@ -383,13 +392,13 @@ function startAutoGG() {
         }
       }, delay);
 
-      // 15 seconden cooldown zodat hij per wave maar één keer reageert
       setTimeout(() => {
         ggCooldown = false;
       }, 15000);
     }
   });
 }
+
 // ==========================================
 // 9. VPN / SOCKS PROXY (SOCKS4 & SOCKS5)
 // ==========================================
@@ -424,6 +433,7 @@ function getVpnAgent() {
     agent: new SocksProxyAgent(proxyUrl)
   };
 }
+
 // ==========================================
 // 7. OPSTARTEN
 // ==========================================

@@ -4,6 +4,7 @@ const path = require('path');
 const mineflayer = require('mineflayer');
 const autoEat = require('mineflayer-auto-eat').plugin;
 const http = require('http');
+const { SocksProxyAgent } = require('socks-proxy-agent');
 
 // ==========================================
 // 0. CONFIGURATIE
@@ -389,7 +390,40 @@ function startAutoGG() {
     }
   });
 }
+// ==========================================
+// 9. VPN / SOCKS PROXY (SOCKS4 & SOCKS5)
+// ==========================================
+function getVpnAgent() {
+  const vpnEnabled = process.env.VPN_ENABLED === undefined
+    ? Boolean(process.env.VPN_HOST && process.env.VPN_PORT)
+    : !/^(0|false|no|off)$/i.test(process.env.VPN_ENABLED);
 
+  if (!vpnEnabled) {
+    console.log('[VPN] Uitgeschakeld (directe verbinding zonder VPN/proxy).');
+    return { agent: undefined };
+  }
+
+  const host = (process.env.VPN_HOST || '').trim();
+  const port = parseInt(process.env.VPN_PORT || '', 10);
+  const protocol = (process.env.VPN_TYPE || 'socks4').trim().toLowerCase();
+  const user = process.env.VPN_USER || '';
+  const pass = process.env.VPN_PASS || '';
+
+  if (!host || !port) {
+    console.log('[VPN] WAARSCHUWING: VPN_ENABLED is aan, maar VPN_HOST of VPN_PORT ontbreekt. Verbindt direct.');
+    return { agent: undefined };
+  }
+
+  const authPart = (user && pass)
+    ? `${encodeURIComponent(user)}:${encodeURIComponent(pass)}@`
+    : '';
+  const proxyUrl = `${protocol}://${authPart}${host}:${port}`;
+
+  console.log(`[VPN] Verbinding loopt via ${protocol.toUpperCase()} proxy: ${host}:${port}`);
+  return {
+    agent: new SocksProxyAgent(proxyUrl)
+  };
+}
 // ==========================================
 // 7. OPSTARTEN
 // ==========================================
